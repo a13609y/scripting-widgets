@@ -3,11 +3,12 @@
  * 打开脚本 → 直接进入设置界面。保存后写入 appGroup/config.json，小组件下次刷新即生效。
  */
 
+// FileManager 是全局，不是 'scripting' 的导出（import 它真机是 undefined）。
 import {
   Button,
-  FileManager,
   HStack,
   Navigation,
+  NavigationStack,
   Picker,
   ScrollView,
   Script,
@@ -50,7 +51,7 @@ const DEFAULT_CONFIG: Record<string, string> = {
 
 function readConfigFile(): Record<string, string> {
   try {
-    FileManager.createDirectorySync(ROOT, true)
+    if (!FileManager.existsSync(ROOT)) FileManager.createDirectorySync(ROOT, true)
     if (!FileManager.existsSync(CONFIG_FILE)) return Object.assign({}, DEFAULT_CONFIG)
     const txt = FileManager.readAsStringSync(CONFIG_FILE)
     const o = JSON.parse(txt || '{}')
@@ -62,7 +63,7 @@ function readConfigFile(): Record<string, string> {
 
 function writeConfigFile(v: Record<string, string>) {
   try {
-    FileManager.createDirectorySync(ROOT, true)
+    if (!FileManager.existsSync(ROOT)) FileManager.createDirectorySync(ROOT, true)
     FileManager.writeAsStringSync(CONFIG_FILE, JSON.stringify(v))
     return true
   } catch (e) {
@@ -77,8 +78,8 @@ const MINW_OPTIONS = ['720', '1024', '1280', '1500']
 function Section({ title, children }: { title: string; children: any }) {
   return (
     <VStack alignment="leading" spacing={10} padding={14}
-      background="secondarySystemGroupedBackground"
-      clipShape={{ type: 'rect', cornerRadius: 14 }}>
+      frame={{ maxWidth: 'infinity', alignment: 'leading' }}
+      background={{ style: 'secondarySystemGroupedBackground', shape: { type: 'rect', cornerRadius: 14, style: 'continuous' } }}>
       <Text font="footnote" fontWeight="semibold" foregroundStyle="secondaryLabel">{title}</Text>
       {children}
     </VStack>
@@ -100,8 +101,8 @@ function PickerRow({ title, value, options, onChanged }: { title: string; value:
     <HStack spacing={8}>
       <Text font="body">{title}</Text>
       <Spacer />
-      <Picker title="" value={value} onChanged={onChanged} pickerStyle="menu">
-        {options.map(o => <Text tag={o}>{o}</Text>)}
+      <Picker title={title} labelsHidden value={value} onChanged={onChanged} pickerStyle="menu">
+        {options.map(o => <Text key={o} tag={o}>{o}</Text>)}
       </Picker>
     </HStack>
   )
@@ -113,7 +114,7 @@ function NumberRow({ title, value, onChanged, prompt }: { title: string; value: 
       <Text font="body">{title}</Text>
       <Spacer />
       <TextField title={title} value={value} onChanged={onChanged} prompt={prompt || ''}
-        frame={{ width: 90 }} multilineTextAlignment="trailing" />
+        frame={{ width: 90 }} multilineTextAlignment="trailing" labelsHidden textFieldStyle="roundedBorder" />
     </HStack>
   )
 }
@@ -180,7 +181,7 @@ function SettingsPage() {
       // 状态已按「尺寸 + 组件参数」分槽：删掉旧 state.json 和所有 state-<槽>.json，
       // 再删整个图片目录里的文件（旧 q/e 图也不会残留）。单个文件删失败不挡住其余的。
       let n = 0
-      for (const name of FileManager.readDirectorySync(ROOT)) {
+      for (const name of FileManager.existsSync(ROOT) ? FileManager.readDirectorySync(ROOT) : []) {
         const base = name.split('/').pop() || ''
         if (!/^state(-.*)?\.json$/.test(base)) continue
         try { FileManager.removeSync(name.startsWith('/') ? name : ROOT + '/' + name); n++ } catch (e) {}
@@ -198,7 +199,8 @@ function SettingsPage() {
   }
 
   return (
-    <ScrollView>
+    <NavigationStack>
+    <ScrollView navigationTitle="Konachan 设置">
       <VStack alignment="leading" spacing={14} padding={16}>
 
         <Section title="换图">
@@ -216,7 +218,7 @@ function SettingsPage() {
           <VStack alignment="leading" spacing={6}>
             <Text font="body">标签</Text>
             <TextField title="标签" value={tags} onChanged={setTags}
-              prompt="空格 = 全部满足，逗号 = 任意一个，留空 = 随机" />
+              prompt="空格 = 全部满足，逗号 = 任意一个，留空 = 随机" labelsHidden textFieldStyle="roundedBorder" />
             <Text font="caption" foregroundStyle="secondaryLabel">
               中文会自动转标签：初音 → hatsune_miku。常用：landscape、sky、clouds、hatsune_miku
             </Text>
@@ -241,7 +243,7 @@ function SettingsPage() {
           <SwitchRow title="排除白底 / 透明底" value={exWhite} onChanged={setExWhite} />
           <VStack alignment="leading" spacing={6}>
             <Text font="body">自定义排除标签</Text>
-            <TextField title="自定义排除标签" value={excludeExtra} onChanged={setExcludeExtra} prompt="逗号分隔，例如 guro, vore" />
+            <TextField title="自定义排除标签" value={excludeExtra} onChanged={setExcludeExtra} prompt="逗号分隔，例如 guro, vore" labelsHidden textFieldStyle="roundedBorder" />
           </VStack>
         </Section>
 
@@ -272,11 +274,12 @@ function SettingsPage() {
         </Text>
       </VStack>
     </ScrollView>
+    </NavigationStack>
   )
 }
 
-// home_screen 是单独的 home_screen_default_ui.tsx，不走 index.tsx。
-// 对象形式的 Navigation.present 关闭后要 Script.exit()，否则脚本不退出。
-if (Script.env === 'index') {
-  Navigation.present({ element: <SettingsPage /> }).then(() => Script.exit())
-}
+// index.tsx 无条件 present（真实脚本惯例；camera_control 也跑 index.tsx，别用 env 守卫挡掉）。
+// 关闭或出错后都要 Script.exit()，否则脚本不退出。
+Navigation.present({ element: <SettingsPage /> })
+  .catch((e: any) => console.error(e))
+  .finally(() => Script.exit())
