@@ -87,13 +87,9 @@ function Section({ title, children }: { title: string; children: any }) {
 }
 
 function SwitchRow({ title, value, onChanged }: { title: string; value: boolean; onChanged: (v: boolean) => void }) {
-  return (
-    <HStack spacing={8}>
-      <Text font="body" lineLimit={2}>{title}</Text>
-      <Spacer />
-      <Toggle value={value} onChanged={onChanged} />
-    </HStack>
-  )
+  // 真机证实：没 title/children 的 Toggle 什么都不渲染（整个开关消失）。
+  // 用官方示例的写法，标题交给 Toggle 自己。
+  return <Toggle title={title} value={value} onChanged={onChanged} />
 }
 
 function PickerRow({ title, value, options, onChanged }: { title: string; value: string; options: string[]; onChanged: (v: string) => void }) {
