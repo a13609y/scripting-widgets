@@ -13,19 +13,19 @@
  *   - 下载到本地文件再渲染（不依赖 AsyncImage，WidgetKit 里更稳）
  */
 
+// FileManager 是全局，不是 'scripting' 的导出（import 它真机是 undefined，加载期就崩）；
+// fetch 则相反，是 'scripting' 的导出，要显式 import。
 import {
-  FileManager,
-  HStack,
+  fetch,
   Image,
   Link,
-  Script,
   Text,
   VStack,
   Widget,
   ZStack,
 } from 'scripting'
 
-const SCRIPT_VER = 'v9.0-scripting'
+const SCRIPT_VER = 'v9.0.1-scripting'
 const ROOT = FileManager.appGroupDocumentsDirectory + '/konachan-widget'
 const IMG_DIR = ROOT + '/images'
 const CONFIG_FILE = ROOT + '/config.json'
@@ -203,11 +203,11 @@ function normalizeTag(tag: string): string {
 const BAND_LOOSE: Record<string, [number, number]> = { '横图': [1.35, 99], '方图': [0.75, 1.35], '竖图': [0, 0.75] }
 const IDEAL_AR: Record<string, number> = { '横图': 1.78, '方图': 1.33, '竖图': 0.71 }
 const DEFAULT_RATIO_BY_FAMILY: Record<string, string> = {
-  systemSmall: '方图', systemMedium: '横图', systemLarge: '方图', systemExtraLarge: '横图',
+  systemSmall: '方图', systemMedium: '横图', systemLarge: '方图', systemExtraLarge: '横图', systemExtraLargePortrait: '竖图',
 }
 const RATIO_KEY_BY_FAMILY: Record<string, string> = {
   systemSmall: 'RATIO_SMALL', systemMedium: 'RATIO_MEDIUM',
-  systemLarge: 'RATIO_LARGE', systemExtraLarge: 'RATIO_XLARGE',
+  systemLarge: 'RATIO_LARGE', systemExtraLarge: 'RATIO_XLARGE', systemExtraLargePortrait: 'RATIO_XLARGE',
 }
 
 const SORT_PRESETS: Record<string, { bagSize: number; monthSlice: boolean; variantDedupe: boolean; artistCap: number; repeatPct: number }> = {
@@ -1068,22 +1068,22 @@ function linesFor(entry: any, cfg: any) {
 function renderImage(entry: any, cfg: any) {
   const lines = linesFor(entry, cfg)
   const body = (
-    <ZStack alignment="bottomLeading" frame={{ maxWidth: 'infinity', maxHeight: 'infinity' }}>
+    <ZStack alignment="bottomLeading" frame={Widget.displaySize}>
       <Image filePath={entry.file} resizable scaleToFill clipped
-        frame={{ maxWidth: 'infinity', maxHeight: 'infinity' }} />
+        widgetAccentedRenderingMode="fullColor" frame={Widget.displaySize} />
       {lines.length > 0 ? (
         <VStack alignment="leading" spacing={2}
           padding={{ top: 34, leading: 12, bottom: 10, trailing: 12 }}
           frame={{ maxWidth: 'infinity', alignment: 'bottomLeading' }}
           background={{
-            gradient: [
+            stops: [
               { color: 'rgba(0,0,0,0)', location: 0 },
               { color: 'rgba(0,0,0,0.10)', location: 0.32 },
               { color: 'rgba(0,0,0,0.45)', location: 0.64 },
               { color: 'rgba(0,0,0,0.88)', location: 1 },
             ],
-            startPoint: { x: 0.5, y: 0 },
-            endPoint: { x: 0.5, y: 1 },
+            startPoint: 'top',
+            endPoint: 'bottom',
           }}>
           {lines}
         </VStack>
@@ -1093,10 +1093,10 @@ function renderImage(entry: any, cfg: any) {
 
   if (!entry.page) return body
   // systemSmall 里 Link 不生效，整块点击要靠 widgetURL；其余尺寸继续用 Link。
-  // widgetURL 的字符串 prop 写法官方文档没有完整类型/示例，必须真机确认。
+  // widgetURL 是 CommonViewProps 的 string prop，整个层级只许一个。
   if (cfg.family === 'systemSmall') {
     return (
-      <ZStack widgetURL={entry.page} frame={{ maxWidth: 'infinity', maxHeight: 'infinity' }}>
+      <ZStack widgetURL={entry.page} frame={Widget.displaySize}>
         {body}
       </ZStack>
     )
@@ -1119,7 +1119,7 @@ function renderError(message: string, family: string = Widget.family as string) 
   // 默认参数保证顶层 .catch()（那儿没有 family 变量）也能直接调用。
   if (family === 'systemSmall') {
     return (
-      <ZStack widgetURL="https://konachan.com/" frame={{ maxWidth: 'infinity', maxHeight: 'infinity' }}>
+      <ZStack widgetURL="https://konachan.com/" frame={Widget.displaySize}>
         {body}
       </ZStack>
     )
@@ -1135,8 +1135,8 @@ function renderAccessory(entry: any, family: string) {
   }
   return (
     <VStack alignment="leading" spacing={1} padding={8}>
-      <Text font="caption" fontWeight="semibold" lineLimit={1}>{entry ? entry.dim : 'Konachan'}</Text>
-      <Text font="caption2" lineLimit={1}>{entry ? entry.site : '等待刷新'}</Text>
+      <Text font="caption" fontWeight="semibold" lineLimit={1}>{(entry && entry.dim) || 'Konachan'}</Text>
+      <Text font="caption2" lineLimit={1}>{(entry && entry.site) || '等待刷新'}</Text>
     </VStack>
   )
 }
@@ -1317,6 +1317,5 @@ main()
       Widget.present(renderError(String((e && e.message) || e || '未知错误')), { policy: 'after', date: d })
     } catch (_) {}
   })
-  .finally(() => {
-    try { Script.exit() } catch (_) {}
-  })
+// present 后上下文即销毁（官方 Quick Start），真实 widget 脚本都不在 present 后 Script.exit()；
+// 状态已在 present 前落盘，这里不再加 finally。
