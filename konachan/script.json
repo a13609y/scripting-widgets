@@ -1,0 +1,10 @@
+{
+  "name": "Konachan 动漫图",
+  "icon": "photo.artframe",
+  "color": "pink",
+  "version": "9.0.0",
+  "description": "Konachan 随机动漫壁纸小组件（移植自 Egern lab v8.4）：分级/标签/时段/画幅筛选，洗牌袋去重，库尽按历史轮换",
+  "author": {
+    "name": "Cuttlefish"
+  }
+}
